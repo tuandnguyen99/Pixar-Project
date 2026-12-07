@@ -49,6 +49,14 @@ An end-to-end **ELT Data Pipeline** demo that extracts raw tables from **Microso
    ├── fct_academy_awards   (Fact: Academy Award nominations & wins)
    ├── dim_film_genres      (Bridge/Dimension: film genres & subgenres)
    └── dim_film_people      (Bridge/Dimension: directors, writers, composers, producers)
+          │
+          │  (4) Airflow DAG 2: snowflake_marts_to_csv_and_pbi
+          │      Export CSVs + Build Star Schema Excel + Push to Power BI Web
+          ▼
+[Local Output & BI: Desktop/Pixar/ & Power BI Web]
+   ├── *.csv                  (5 Marts tables exported with UTF-8 BOM)
+   ├── Pixar_Marts_Demo.xlsx  (5 formatted Excel Tables ready for Power BI)
+   └── Power BI Push Dataset  (Optional automated sync via Azure AD REST API)
 ```
 
 ---
@@ -69,6 +77,11 @@ An end-to-end **ELT Data Pipeline** demo that extracts raw tables from **Microso
   - `fct_film_performance` joins film metadata, box office financials (`profit_worldwide`, `roi_ratio`), critic/audience scores (Rotten Tomatoes, Metacritic, IMDb, CinemaScore), and aggregated Oscar nominations/wins.
 - **Automated Testing (`dbt build`):** Executes **29 steps** in one command (11 models + 18 schema tests covering `not_null`, `unique`, and `relationships` referential integrity checks back to `dim_films.film_key`).
 
+### C. BI Export & Power BI Sync (`dags/snowflake_to_csv_and_pbi.py`)
+- **Automated CSV Export (`export_snowflake_marts_to_csv`):** Queries all 5 `ANALYTICS_MARTS` tables from Snowflake and saves them as UTF-8 BOM `.csv` files in `/opt/airflow/exports` (mounted to local `Desktop/Pixar`).
+- **Star Schema Excel Builder (`build_star_schema_excel`):** Uses `openpyxl` to combine all 5 `.csv` files into `Pixar_Marts_Demo.xlsx` with typed columns and formatted Excel Tables (`dim_films`, `fct_film_performance`, `fct_academy_awards`, `dim_film_genres`, `dim_film_people`) for one-click Power BI import.
+- **Power BI Web Push (`push_to_powerbi_web`):** Authenticates via Azure AD OAuth2 (`client_credentials`) and refreshes Power BI Push Datasets via REST API in 10,000-row batches when `PBI_*` credentials are provided.
+
 ---
 
 ## 4. Repository Structure
@@ -80,7 +93,8 @@ An end-to-end **ELT Data Pipeline** demo that extracts raw tables from **Microso
 ├── requirements.txt            # pyodbc, pandas, snowflake-connector-python, dbt-snowflake
 ├── .env.example                # Environment template (copy to .env before running)
 ├── dags/
-│   └── sqlserver_to_snowflake_dbt.py
+│   ├── sqlserver_to_snowflake_dbt.py   # DAG 1: SQL Server -> Snowflake RAW -> dbt Marts
+│   └── snowflake_to_csv_and_pbi.py     # DAG 2: Snowflake Marts -> CSV + .xlsx -> Power BI Web
 └── dbt_project/
     ├── dbt_project.yml
     ├── profiles.yml
