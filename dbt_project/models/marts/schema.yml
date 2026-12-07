@@ -1,0 +1,51 @@
+version: 2
+
+models:
+  - name: dim_films
+    description: "Dimension table of all Pixar feature films"
+    columns:
+      - name: film_key
+        tests:
+          - not_null
+          - unique
+
+  - name: fct_film_performance
+    description: "Fact table combining box office financials, critic/audience scores, and Oscar counts per film"
+    columns:
+      - name: film_key
+        tests:
+          - not_null
+          - unique
+          - relationships:
+              to: ref('dim_films')
+              field: film_key
+
+  - name: fct_academy_awards
+    description: "Fact table of Academy Award nominations and wins per Pixar film"
+    columns:
+      - name: film_key
+        tests:
+          - not_null
+          - relationships:
+              to: ref('dim_films')
+              field: film_key
+
+  - name: dim_film_genres
+    description: "Bridge/dimension table of genres and subgenres per Pixar film"
+    columns:
+      - name: film_key
+        tests:
+          - not_null
+          - relationships:
+              to: ref('dim_films')
+              field: film_key
+
+  - name: dim_film_people
+    description: "Bridge/dimension table of directors, writers, composers, and producers per Pixar film"
+    columns:
+      - name: film_key
+        tests:
+          - not_null
+          - relationships:
+              to: ref('dim_films')
+              field: film_key

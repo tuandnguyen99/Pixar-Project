@@ -1,0 +1,29 @@
+version: 2
+
+models:
+  - name: stg_pixar_films
+    description: "Cleaned and deduplicated Pixar films master list"
+    columns:
+      - name: film_key
+        tests:
+          - not_null
+          - unique
+      - name: film_title
+        tests:
+          - not_null
+
+  - name: stg_box_office
+    description: "Cleaned Pixar box office financials"
+    columns:
+      - name: film_key
+        tests:
+          - not_null
+          - unique
+
+  - name: stg_public_response
+    description: "Cleaned Pixar critic and audience ratings"
+    columns:
+      - name: film_key
+        tests:
+          - not_null
+          - unique

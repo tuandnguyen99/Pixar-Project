@@ -1,0 +1,18 @@
+# Secrets & environment variables (NEVER commit .env)
+.env
+webserver_config.py
+
+# Airflow runtime logs & local state
+logs/
+*.log
+
+# dbt build artifacts & packages
+dbt_project/target/
+dbt_project/dbt_packages/
+dbt_project/logs/
+
+# Python & OS
+__pycache__/
+*.py[cod]
+.venv/
+.DS_Store

@@ -1,0 +1,13 @@
+version: 2
+
+sources:
+  - name: pixar_raw
+    database: "{{ env_var('SNOWFLAKE_DATABASE', 'PIXAR_DB') }}"
+    schema: "{{ env_var('SNOWFLAKE_RAW_SCHEMA', 'RAW') }}"
+    tables:
+      - name: PIXAR_FILMS
+      - name: BOX_OFFICE
+      - name: PUBLIC_RESPONSE
+      - name: ACADEMY
+      - name: GENRES
+      - name: PIXAR_PEOPLE
