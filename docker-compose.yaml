@@ -16,6 +16,7 @@ x-airflow-common: &airflow-common
     - ./dbt_project:/opt/airflow/dbt_project
     - ./logs:/opt/airflow/logs
     - ./plugins:/opt/airflow/plugins
+    - /Users/richardnguyen/Desktop/Pixar:/opt/airflow/exports
   user: "${AIRFLOW_UID:-50000}:0"
   depends_on:
     postgres:
