@@ -4,6 +4,15 @@ An end-to-end **ELT Data Pipeline** demo that extracts raw tables from **Microso
 
 ---
 
+## Demo Preview
+
+### Airflow Pipeline (`snowflake_marts_to_csv_and_pbi`)
+![Airflow DAG Grid & Graph](assets/airflow_dag_demo.png)
+
+> Interactive HTML Dashboard & Star Schema Demo: [`demo/pixar_pbi_demo.html`](demo/pixar_pbi_demo.html) · Clean Star Schema CSVs & Excel: [`exports/`](exports/)
+
+---
+
 ## 1. Tech Stack
 
 | Layer | Tool / Version | Purpose |
@@ -79,7 +88,8 @@ An end-to-end **ELT Data Pipeline** demo that extracts raw tables from **Microso
 
 ### C. BI Export & Power BI Sync (`dags/snowflake_to_csv_and_pbi.py`)
 - **Automated CSV Export (`export_snowflake_marts_to_csv`):** Queries all 5 `ANALYTICS_MARTS` tables from Snowflake and saves them as UTF-8 BOM `.csv` files in `/opt/airflow/exports` (mounted to local `Desktop/Pixar`).
-- **Star Schema Excel Builder (`build_star_schema_excel`):** Uses `openpyxl` to combine all 5 `.csv` files into `Pixar_Marts_Demo.xlsx` with typed columns and formatted Excel Tables (`dim_films`, `fct_film_performance`, `fct_academy_awards`, `dim_film_genres`, `dim_film_people`) for one-click Power BI import.
+- **Automated Cleaning & Date Dimension (`clean_exported_marts`):** Strips redundant columns, fixes truncated crew names (`Ronnie del Carmen`, `Mychael Danna`), deduplicates `dim_film_people` & `dim_film_genres`, generates `dim_date.csv`, and adds `DECADE`, `RELEASE_ERA`, `HAS_BUDGET_FLAG`, and `IS_VALID_NOMINATION`.
+- **Star Schema Excel Builder (`build_star_schema_excel`):** Uses `openpyxl` to combine all 6 `.csv` files (`dim_date` + 5 marts) into `Pixar_Marts_Demo.xlsx` with typed columns and formatted Excel Tables for one-click Power BI import.
 - **Power BI Web Push (`push_to_powerbi_web`):** Authenticates via Azure AD OAuth2 (`client_credentials`) and refreshes Power BI Push Datasets via REST API in 10,000-row batches when `PBI_*` credentials are provided.
 
 ---
