@@ -56,6 +56,7 @@
     <nav class="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap pb-1" role="tablist">
       <button data-tab="model" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-medium border transition">0. Data Model &amp; Import</button>
       <button data-tab="overview" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-medium border transition">1. Executive Overview</button>
+      <button data-tab="commercial" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-medium border transition">2. Commercial &amp; Genres</button>
     </nav>
 
     <!-- KPI Strip (Visible on Overview, compact summary) -->
@@ -110,6 +111,10 @@
       overview: {
         title: "Pixar Studio Overview: 30 Years of Box Office & Acclaim",
         subtitle: "Financial performance, profitability, and Academy recognition across filtered films"
+      },
+      commercial: {
+        title: "Commercial Performance: Markets, Budgets & Genres",
+        subtitle: "Comparing Domestic vs. International revenue split, budget efficiency, and top-performing genres"
       }
     };
 
@@ -378,6 +383,122 @@
       `;
     }
 
+    function renderCommercial(films) {
+      // Top 12 films by Worldwide for Domestic vs Intl split
+      const splitFilms = [...films].sort((a, b) => b.ww - a.ww).slice(0, 12);
+
+      // Scatter Plot: Budget vs WW Box Office
+      const valid = films.filter(f => f.budget !== null);
+      const W = 540, H = 280, padL = 50, padR = 16, padT = 18, padB = 38;
+      const plotW = W - padL - padR, plotH = H - padT - padB;
+      const maxB = 220, maxWW = 1750;
+
+      const dots = valid.map(f => {
+        const cx = padL + (f.budget / maxB) * plotW;
+        const cy = padT + plotH - (f.ww / maxWW) * plotH;
+        const col = f.rating === "G" ? "var(--chart-1)" : "var(--chart-2)";
+        return `<circle cx="${cx}" cy="${cy}" r="6" fill="${col}" opacity="0.85" stroke="var(--card)" stroke-width="1.5"
+          class="cursor-pointer"
+          onmousemove="showTip(event, '<b>${f.title.replace(/'/g, "\\'")}</b><br/>Rating: ${f.rating}<br/>Budget: ${fmtMoney(f.budget)}<br/>Box Office: ${fmtMoney(f.ww)}<br/>ROI: ${f.roi}x')"
+          onmouseleave="hideTip()" />`;
+      }).join("");
+
+      // Break-even line (WW = Budget)
+      const beX2 = padL + (200 / maxB) * plotW;
+      const beY2 = padT + plotH - (200 / maxWW) * plotH;
+      const breakEven = `<line x1="${padL}" y1="${padT + plotH}" x2="${beX2}" y2="${beY2}" stroke="var(--error)" stroke-dasharray="4 3" stroke-width="1.5" />`;
+
+      // Genre aggregation
+      const genreMap = {};
+      films.forEach(f => {
+        f.genres.forEach(g => {
+          if (!genreMap[g]) genreMap[g] = { count: 0, totalWW: 0 };
+          genreMap[g].count += 1;
+          genreMap[g].totalWW += f.ww;
+        });
+      });
+      const genreRows = Object.entries(genreMap)
+        .map(([g, v]) => ({ genre: g, count: v.count, avgWW: v.totalWW / v.count }))
+        .sort((a, b) => b.avgWW - a.avgWW);
+      const maxG = Math.max(...genreRows.map(r => r.avgWW), 1);
+
+      return `
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div class="lg:col-span-6 bg-[var(--card)] border border-[var(--card-border)] rounded-xl p-4">
+            <div class="flex items-center justify-between mb-3">
+              <h2 class="text-sm font-semibold">Budget vs. Worldwide Box Office</h2>
+              <div class="flex items-center gap-3 text-xs text-[var(--muted-foreground)]">
+                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-[var(--chart-1)] inline-block"></span>G</span>
+                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-[var(--chart-2)] inline-block"></span>PG</span>
+                <span class="flex items-center gap-1"><span class="w-3 h-0.5 bg-[var(--error)] inline-block"></span>Break-even</span>
+              </div>
+            </div>
+            <div class="w-full overflow-x-auto">
+              <svg viewBox="0 0 ${W} ${H}" class="w-full min-w-[420px] h-auto">
+                ${[0, 500, 1000, 1500].map(v => {
+                  const y = padT + plotH - (v / maxWW) * plotH;
+                  return `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="var(--card-border)" stroke-dasharray="3 3"/>
+                          <text x="${padL-6}" y="${y+4}" text-anchor="end" font-size="12" fill="var(--muted-foreground)">$${v}M</text>`;
+                }).join("")}
+                ${[50, 100, 150, 200].map(v => {
+                  const x = padL + (v / maxB) * plotW;
+                  return `<text x="${x}" y="${H-10}" text-anchor="middle" font-size="12" fill="var(--muted-foreground)">$${v}M</text>`;
+                }).join("")}
+                ${breakEven}
+                ${dots}
+              </svg>
+            </div>
+          </div>
+
+          <div class="lg:col-span-6 bg-[var(--card)] border border-[var(--card-border)] rounded-xl p-4">
+            <div class="flex items-center justify-between mb-3">
+              <h2 class="text-sm font-semibold">Domestic vs. International Revenue Share (Top 12)</h2>
+              <div class="flex items-center gap-3 text-xs text-[var(--muted-foreground)]">
+                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-[var(--chart-1)] inline-block"></span>US &amp; Canada</span>
+                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-[var(--chart-4)] inline-block"></span>International</span>
+              </div>
+            </div>
+            <div class="space-y-2">
+              ${splitFilms.map(f => {
+                const usPct = f.ww > 0 ? (f.us / f.ww) * 100 : 0;
+                const intlPct = 100 - usPct;
+                return `
+                  <div class="text-xs">
+                    <div class="flex justify-between mb-0.5">
+                      <span class="truncate pr-2">${f.title}</span>
+                      <span class="text-[var(--muted-foreground)] tabular-nums">${usPct.toFixed(0)}% / ${intlPct.toFixed(0)}%</span>
+                    </div>
+                    <div class="w-full h-2.5 rounded-full overflow-hidden flex bg-[var(--background)]">
+                      <div class="bg-[var(--chart-1)] h-full" style="width:${usPct}%"></div>
+                      <div class="bg-[var(--chart-4)] h-full" style="width:${intlPct}%"></div>
+                    </div>
+                  </div>
+                `;
+              }).join("")}
+            </div>
+          </div>
+
+          <div class="lg:col-span-12 bg-[var(--card)] border border-[var(--card-border)] rounded-xl p-4">
+            <h2 class="text-sm font-semibold mb-3">Average Worldwide Box Office &amp; Film Count by Genre</h2>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              ${genreRows.map(r => `
+                <div class="p-3 rounded-lg bg-[var(--background)] border border-[var(--card-border)] text-xs">
+                  <div class="flex justify-between font-medium">
+                    <span>${r.genre}</span>
+                    <span class="text-[var(--muted-foreground)]">${r.count} films</span>
+                  </div>
+                  <div class="text-base font-bold mt-1 tabular-nums">${fmtMoney(r.avgWW)} <span class="text-xs font-normal text-[var(--muted-foreground)]">avg</span></div>
+                  <div class="w-full h-1.5 rounded-full bg-[var(--card)] mt-2 overflow-hidden">
+                    <div class="h-full bg-[var(--chart-2)] rounded-full" style="width:${(r.avgWW/maxG)*100}%"></div>
+                  </div>
+                </div>
+              `).join("")}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
     function renderModelView() {
       const sel = MODEL_TABLES[state.selectedTable];
       const box = (id, title, badge, color, colsPreview) => {
@@ -557,7 +678,8 @@
 
       const content = document.getElementById("page-content");
       if (state.tab === "model") content.innerHTML = renderModelView();
-      else content.innerHTML = renderOverview(films);
+      else if (state.tab === "overview") content.innerHTML = renderOverview(films);
+      else content.innerHTML = renderCommercial(films);
     }
 
     document.querySelectorAll(".tab-btn").forEach(btn => {
