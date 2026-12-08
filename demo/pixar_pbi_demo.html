@@ -1,0 +1,1067 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pixar Power BI Dashboard Demo</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    .svg-tip {
+      pointer-events: none;
+      transition: opacity 0.12s ease;
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-3 sm:p-5">
+  <div class="max-w-7xl mx-auto space-y-4">
+
+    <!-- Header & Global Slicers -->
+    <header class="bg-[var(--card)] border border-[var(--card-border)] rounded-xl p-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+      <div>
+        <div class="flex items-center gap-2">
+          <span class="inline-block w-2.5 h-2.5 rounded-full bg-[var(--primary)]"></span>
+          <h1 id="page-title" class="text-base sm:text-lg font-semibold tracking-tight">Pixar Studio Overview: 30 Years of Box Office &amp; Acclaim</h1>
+        </div>
+        <p id="page-subtitle" class="text-xs text-[var(--muted-foreground)] mt-0.5">
+          Financial performance, profitability, and Academy recognition across 28 feature films (1995–2024)
+        </p>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2 text-xs">
+        <label class="flex items-center gap-1.5 text-[var(--muted-foreground)]">
+          <span>Decade:</span>
+          <select id="filter-decade" class="bg-[var(--background)] text-[var(--foreground)] border border-[var(--card-border)] rounded-lg px-2.5 py-1.5 outline-none">
+            <option value="ALL">All Decades</option>
+            <option value="1990s">1990s</option>
+            <option value="2000s">2000s</option>
+            <option value="2010s">2010s</option>
+            <option value="2020s">2020s</option>
+          </select>
+        </label>
+        <label class="flex items-center gap-1.5 text-[var(--muted-foreground)]">
+          <span>Rating:</span>
+          <select id="filter-rating" class="bg-[var(--background)] text-[var(--foreground)] border border-[var(--card-border)] rounded-lg px-2.5 py-1.5 outline-none">
+            <option value="ALL">All (G &amp; PG)</option>
+            <option value="G">G</option>
+            <option value="PG">PG</option>
+          </select>
+        </label>
+        <button id="btn-reset" class="px-2.5 py-1.5 rounded-lg border border-[var(--card-border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--background)] transition">
+          Reset
+        </button>
+      </div>
+    </header>
+
+    <!-- Page Navigation Tabs (Power BI Bottom/Top Page Tabs) -->
+    <nav class="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap pb-1" role="tablist">
+      <button data-tab="model" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-medium border transition">0. Data Model &amp; Import</button>
+      <button data-tab="overview" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-medium border transition">1. Executive Overview</button>
+      <button data-tab="commercial" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-medium border transition">2. Commercial &amp; Genres</button>
+      <button data-tab="critics" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-medium border transition">3. Critics &amp; Oscars</button>
+      <button data-tab="crew" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-medium border transition">4. Crew &amp; Talent</button>
+      <button data-tab="dax" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-medium border transition">5. DAX Measures</button>
+    </nav>
+
+    <!-- KPI Strip (Visible on Overview, compact summary) -->
+    <section id="kpi-strip" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3"></section>
+
+    <!-- Dynamic Page Content -->
+    <main id="page-content" class="space-y-4"></main>
+
+  </div>
+
+  <!-- Shared Tooltip -->
+  <div id="tooltip" class="svg-tip fixed z-50 opacity-0 bg-[var(--card)] text-[var(--foreground)] border border-[var(--card-border)] rounded-lg px-3 py-2 text-xs shadow-lg max-w-xs"></div>
+
+  <script>
+    // Real dataset from the 28 Pixar films provided
+    const FILMS = [
+      { id: 1, title: "Toy Story", year: 1995, rating: "G", runtime: 81, budget: 30, us: 223.2, intl: 171.2, ww: 394.4, profit: 364.4, roi: 13.15, rt: 100, mc: 95, imdb: 8.3, cs: "A", nom: 6, win: 1, genres: ["Adventure","Animation","Comedy"], director: "John Lasseter", musician: "Randy Newman" },
+      { id: 2, title: "A Bug's Life", year: 1998, rating: "G", runtime: 95, budget: 120, us: 162.8, intl: 200.5, ww: 363.3, profit: 243.3, roi: 3.03, rt: 92, mc: 78, imdb: 7.2, cs: "A", nom: 3, win: 0, genres: ["Adventure","Animation","Comedy"], director: "John Lasseter", musician: "Randy Newman" },
+      { id: 3, title: "Toy Story 2", year: 1999, rating: "G", runtime: 92, budget: 90, us: 245.9, intl: 265.5, ww: 511.4, profit: 421.4, roi: 5.68, rt: 100, mc: 88, imdb: 7.9, cs: "A+", nom: 3, win: 0, genres: ["Adventure","Animation","Comedy"], director: "John Lasseter", musician: "Randy Newman" },
+      { id: 4, title: "Monsters, Inc.", year: 2001, rating: "G", runtime: 92, budget: 115, us: 255.9, intl: 272.9, ww: 528.8, profit: 413.8, roi: 4.60, rt: 96, mc: 79, imdb: 8.1, cs: "A+", nom: 5, win: 1, genres: ["Adventure","Animation","Comedy"], director: "Pete Docter", musician: "Randy Newman" },
+      { id: 5, title: "Finding Nemo", year: 2003, rating: "G", runtime: 100, budget: 94, us: 339.7, intl: 531.3, ww: 871.0, profit: 777.0, roi: 9.27, rt: 99, mc: 90, imdb: 8.2, cs: "A+", nom: 5, win: 1, genres: ["Adventure","Animation","Comedy"], director: "Andrew Stanton", musician: "Thomas Newman" },
+      { id: 6, title: "The Incredibles", year: 2004, rating: "PG", runtime: 115, budget: 92, us: 261.4, intl: 370.0, ww: 631.4, profit: 539.4, roi: 6.86, rt: 97, mc: 90, imdb: 8.0, cs: "A+", nom: 5, win: 2, genres: ["Action","Adventure","Animation"], director: "Brad Bird", musician: "Michael Giacchino" },
+      { id: 7, title: "Cars", year: 2006, rating: "G", runtime: 116, budget: 120, us: 244.1, intl: 217.9, ww: 462.0, profit: 342.0, roi: 3.85, rt: 75, mc: 73, imdb: 7.2, cs: "A", nom: 3, win: 0, genres: ["Adventure","Animation","Comedy"], director: "John Lasseter", musician: "Randy Newman" },
+      { id: 8, title: "Ratatouille", year: 2007, rating: "G", runtime: 111, budget: 150, us: 206.4, intl: 417.3, ww: 623.7, profit: 473.7, roi: 4.16, rt: 96, mc: 96, imdb: 8.1, cs: "A", nom: 6, win: 1, genres: ["Adventure","Animation","Comedy"], director: "Brad Bird", musician: "Michael Giacchino" },
+      { id: 9, title: "WALL-E", year: 2008, rating: "G", runtime: 98, budget: 180, us: 223.8, intl: 297.5, ww: 521.3, profit: 341.3, roi: 2.90, rt: 95, mc: 95, imdb: 8.4, cs: "A", nom: 7, win: 1, genres: ["Adventure","Animation","Family"], director: "Andrew Stanton", musician: "Thomas Newman" },
+      { id: 10, title: "Up", year: 2009, rating: "PG", runtime: 96, budget: 175, us: 293.0, intl: 442.1, ww: 735.1, profit: 560.1, roi: 4.20, rt: 98, mc: 88, imdb: 8.3, cs: "A+", nom: 6, win: 2, genres: ["Adventure","Animation","Comedy"], director: "Pete Docter", musician: "Michael Giacchino" },
+      { id: 11, title: "Toy Story 3", year: 2010, rating: "G", runtime: 103, budget: 200, us: 415.0, intl: 652.0, ww: 1067.0, profit: 867.0, roi: 5.33, rt: 98, mc: 92, imdb: 8.3, cs: "A", nom: 6, win: 2, genres: ["Adventure","Animation","Comedy"], director: "Lee Unkrich", musician: "Randy Newman" },
+      { id: 12, title: "Cars 2", year: 2011, rating: "G", runtime: 106, budget: 200, us: 191.5, intl: 368.4, ww: 559.9, profit: 359.9, roi: 2.80, rt: 40, mc: 57, imdb: 6.2, cs: "A-", nom: 1, win: 0, genres: ["Adventure","Animation","Comedy"], director: "John Lasseter", musician: "Michael Giacchino" },
+      { id: 13, title: "Brave", year: 2012, rating: "PG", runtime: 93, budget: 185, us: 237.3, intl: 301.7, ww: 539.0, profit: 354.0, roi: 2.91, rt: 79, mc: 69, imdb: 7.1, cs: "A", nom: 2, win: 1, genres: ["Action","Adventure","Animation"], director: "Mark Andrews", musician: "Patrick Doyle" },
+      { id: 14, title: "Monsters University", year: 2013, rating: "G", runtime: 104, budget: 200, us: 268.5, intl: 475.1, ww: 743.6, profit: 543.6, roi: 3.72, rt: 80, mc: 65, imdb: 7.2, cs: "A", nom: 1, win: 0, genres: ["Adventure","Animation","Comedy"], director: "Dan Scanlon", musician: "Randy Newman" },
+      { id: 15, title: "Inside Out", year: 2015, rating: "PG", runtime: 95, budget: 175, us: 356.5, intl: 501.1, ww: 857.6, profit: 682.6, roi: 4.90, rt: 98, mc: 94, imdb: 8.1, cs: "A", nom: 3, win: 1, genres: ["Adventure","Animation","Comedy"], director: "Pete Docter", musician: "Michael Giacchino" },
+      { id: 16, title: "The Good Dinosaur", year: 2015, rating: "PG", runtime: 93, budget: 175, us: 123.1, intl: 209.1, ww: 332.2, profit: 157.2, roi: 1.90, rt: 75, mc: 66, imdb: 6.7, cs: "A", nom: 1, win: 0, genres: ["Action","Adventure","Animation"], director: "Peter Sohn", musician: "Mychael & Jeff Danna" },
+      { id: 17, title: "Finding Dory", year: 2016, rating: "PG", runtime: 97, budget: 200, us: 486.3, intl: 542.3, ww: 1028.6, profit: 828.6, roi: 5.14, rt: 94, mc: 77, imdb: 7.2, cs: "A", nom: 1, win: 0, genres: ["Adventure","Animation","Comedy"], director: "Andrew Stanton", musician: "Thomas Newman" },
+      { id: 18, title: "Cars 3", year: 2017, rating: "G", runtime: 102, budget: 175, us: 152.9, intl: 231.0, ww: 383.9, profit: 208.9, roi: 2.19, rt: 69, mc: 59, imdb: 6.7, cs: "A", nom: 1, win: 0, genres: ["Adventure","Animation","Comedy"], director: "Brian Fee", musician: "Randy Newman" },
+      { id: 19, title: "Coco", year: 2017, rating: "PG", runtime: 105, budget: 175, us: 210.5, intl: 604.2, ww: 814.6, profit: 639.6, roi: 4.66, rt: 97, mc: 81, imdb: 8.4, cs: "A+", nom: 3, win: 2, genres: ["Adventure","Animation","Drama"], director: "Lee Unkrich", musician: "Michael Giacchino" },
+      { id: 20, title: "Incredibles 2", year: 2018, rating: "PG", runtime: 118, budget: 200, us: 608.6, intl: 634.2, ww: 1242.8, profit: 1042.8, roi: 6.21, rt: 93, mc: 80, imdb: 7.5, cs: "A+", nom: 2, win: 0, genres: ["Action","Adventure","Animation"], director: "Brad Bird", musician: "Michael Giacchino" },
+      { id: 21, title: "Toy Story 4", year: 2019, rating: "G", runtime: 100, budget: 200, us: 434.0, intl: 639.4, ww: 1073.4, profit: 873.4, roi: 5.37, rt: 97, mc: 84, imdb: 7.6, cs: "A", nom: 3, win: 1, genres: ["Adventure","Animation","Comedy"], director: "Josh Cooley", musician: "Randy Newman" },
+      { id: 22, title: "Onward", year: 2020, rating: "PG", runtime: 102, budget: 175, us: 61.6, intl: 80.4, ww: 141.9, profit: -33.1, roi: 0.81, rt: 88, mc: 64, imdb: 7.4, cs: "A-", nom: 2, win: 0, genres: ["Adventure","Animation","Comedy"], director: "Dan Scanlon", musician: "Mychael & Jeff Danna" },
+      { id: 23, title: "Soul", year: 2020, rating: "PG", runtime: 100, budget: 150, us: 0.9, intl: 121.0, ww: 121.9, profit: -28.1, roi: 0.81, rt: 95, mc: 83, imdb: 8.0, cs: null, nom: 5, win: 2, genres: ["Adventure","Animation","Comedy"], director: "Pete Docter", musician: "Trent Reznor & Atticus Ross" },
+      { id: 24, title: "Luca", year: 2021, rating: "PG", runtime: 95, budget: null, us: 1.3, intl: 49.8, ww: 51.1, profit: null, roi: null, rt: 91, mc: 71, imdb: 7.4, cs: null, nom: 2, win: 0, genres: ["Adventure","Animation","Comedy"], director: "Enrico Casarosa", musician: "Dan Romer" },
+      { id: 25, title: "Turning Red", year: 2022, rating: "PG", runtime: 100, budget: 175, us: 1.4, intl: 20.4, ww: 21.8, profit: -153.2, roi: 0.12, rt: 95, mc: 83, imdb: 7.0, cs: null, nom: 2, win: 0, genres: ["Adventure","Animation","Comedy"], director: "Domee Shi", musician: "Ludwig Göransson" },
+      { id: 26, title: "Lightyear", year: 2022, rating: "PG", runtime: 105, budget: 200, us: 118.3, intl: 108.1, ww: 226.4, profit: 26.4, roi: 1.13, rt: 74, mc: 60, imdb: 6.1, cs: "A-", nom: 1, win: 0, genres: ["Action","Adventure","Animation"], director: "Angus MacLane", musician: "Michael Giacchino" },
+      { id: 27, title: "Elemental", year: 2023, rating: "PG", runtime: 101, budget: 200, us: 154.4, intl: 342.0, ww: 496.4, profit: 296.4, roi: 2.48, rt: 73, mc: 58, imdb: 7.0, cs: "A", nom: 2, win: 0, genres: ["Adventure","Animation","Comedy"], director: "Peter Sohn", musician: "Thomas Newman" },
+      { id: 28, title: "Inside Out 2", year: 2024, rating: "PG", runtime: 96, budget: 200, us: 653.0, intl: 1045.1, ww: 1698.0, profit: 1498.0, roi: 8.49, rt: 90, mc: 73, imdb: 7.6, cs: "A", nom: 2, win: 0, genres: ["Adventure","Animation","Comedy"], director: "Kelsey Mann", musician: "Andrea Datzman" }
+    ];
+
+    const OSCAR_CATEGORIES = [
+      { category: "Animated Feature", won: 11, nominated: 8 },
+      { category: "Original Song", won: 3, nominated: 5 },
+      { category: "Original Score", won: 2, nominated: 6 },
+      { category: "Sound Editing", won: 1, nominated: 6 },
+      { category: "Original Screenplay", won: 0, nominated: 7 },
+      { category: "Sound Mixing", won: 0, nominated: 4 },
+      { category: "Best Picture", won: 0, nominated: 2 },
+      { category: "Adapted Screenplay", won: 0, nominated: 1 },
+      { category: "Special Achievement", won: 1, nominated: 0 }
+    ];
+
+    const PAGE_META = {
+      model: {
+        title: "End-to-End Architecture, Data Model & Skill Demo Guide",
+        subtitle: "SQL Server → Snowflake → dbt → Airflow (8080) → GitHub (Pixar-Project) → Power BI Star Schema"
+      },
+      overview: {
+        title: "Pixar Studio Overview: 30 Years of Box Office & Acclaim",
+        subtitle: "Financial performance, profitability, and Academy recognition across filtered films"
+      },
+      commercial: {
+        title: "Commercial Performance: Markets, Budgets & Genres",
+        subtitle: "Comparing Domestic vs. International revenue split, budget efficiency, and top-performing genres"
+      },
+      critics: {
+        title: "Critical Acclaim, Audience Love & Oscar Legacy",
+        subtitle: "How critics (Rotten Tomatoes/Metacritic) and audiences (IMDb/CinemaScore) align with Academy Awards"
+      },
+      crew: {
+        title: "Behind the Magic: Directors & Composers",
+        subtitle: "Evaluating creative leaders by box office impact, critical ratings, and filmography"
+      },
+      dax: {
+        title: "Power BI DAX Measures (Ready to Copy-Paste)",
+        subtitle: "Khớp 100% với tên bảng & cột trong 6 file CSV sạch (dim_films, dim_date, fct_film_performance, fct_academy_awards, dim_film_genres, dim_film_people)"
+      }
+    };
+
+    const MODEL_TABLES = {
+      dim_date: {
+        role: "Dimension (Airflow Generated)",
+        badge: "Dim",
+        color: "var(--chart-4)",
+        desc: "Bảng ngày liên tục (10,433 dòng, 1995–2024) được Airflow task clean_exported_marts sinh tự động ra dim_date.csv & sheet dim_date.",
+        relation: "dim_date[DATE] (1) ──▶ (*) dim_films[RELEASE_DATE] · Single direction",
+        pqSteps: [
+          "Import từ dim_date.csv (hoặc sheet dim_date trong Pixar_Marts_Demo.xlsx).",
+          "Trong Power BI: chọn bảng dim_date → Mark as Date Table → chọn cột [DATE]."
+        ],
+        cols: [
+          { name: "DATE_KEY", type: "Whole Number (YYYYMMDD)", key: "PK", keep: true },
+          { name: "DATE", type: "Date", key: "", keep: true },
+          { name: "YEAR", type: "Whole Number", key: "", keep: true },
+          { name: "QUARTER", type: "Text (Q1–Q4)", key: "", keep: true },
+          { name: "MONTH_NO", type: "Whole Number", key: "", keep: true },
+          { name: "MONTH_NAME", type: "Text", key: "", keep: true }
+        ]
+      },
+      dim_films: {
+        role: "Central Dimension (28 rows)",
+        badge: "Dim",
+        color: "var(--chart-1)",
+        desc: "Bảng chiều trung tâm chứa thông tin 28 bộ phim Pixar. Đã bổ sung DECADE và RELEASE_ERA tự động từ Airflow.",
+        relation: "Khóa chính FILM_KEY nối xuống toàn bộ bảng Fact và Bridge.",
+        pqSteps: [
+          "Import từ dim_films.csv (UTF-8).",
+          "Kiểm tra kiểu dữ liệu: RELEASE_DATE (Date), RUN_TIME_MINUTES (Whole Number).",
+          "Sử dụng DECADE và RELEASE_ERA (Pre-COVID / COVID-Disney+ / Post-COVID) làm Slicer chính."
+        ],
+        cols: [
+          { name: "FILM_KEY", type: "Text", key: "PK", keep: true },
+          { name: "FILM_NUMBER", type: "Whole Number", key: "", keep: true },
+          { name: "FILM_TITLE", type: "Text", key: "", keep: true },
+          { name: "RELEASE_DATE", type: "Date", key: "FK", keep: true },
+          { name: "RELEASE_YEAR", type: "Whole Number", key: "", keep: true },
+          { name: "RUN_TIME_MINUTES", type: "Whole Number", key: "", keep: true },
+          { name: "FILM_RATING", type: "Text (G/PG)", key: "", keep: true },
+          { name: "PLOT", type: "Text", key: "", keep: true },
+          { name: "DECADE", type: "Text (1990s–2020s)", key: "NEW", keep: true },
+          { name: "RELEASE_ERA", type: "Text", key: "NEW", keep: true }
+        ]
+      },
+      fct_film_performance: {
+        role: "Fact Table (28 rows)",
+        badge: "Fact",
+        color: "var(--chart-2)",
+        desc: "Bảng sự kiện tài chính & điểm đánh giá. Đã xóa các cột thừa và thêm HAS_BUDGET_FLAG để tính ROI chuẩn xác.",
+        relation: "dim_films[FILM_KEY] (1) ──▶ (1) fct_film_performance[FILM_KEY] · Single direction",
+        pqSteps: [
+          "Airflow đã tự xóa FILM_TITLE, RELEASE_DATE, RELEASE_YEAR thừa.",
+          "Giữ nguyên null cho Luca (thiếu Budget) và Soul/Turning Red (thiếu CinemaScore).",
+          "Dùng HAS_BUDGET_FLAG = TRUE() trong DAX khi tính Overall ROI Ratio."
+        ],
+        cols: [
+          { name: "FILM_KEY", type: "Text", key: "FK", keep: true },
+          { name: "BUDGET / BOX_OFFICE_* / PROFIT", type: "Whole Number ($)", key: "", keep: true },
+          { name: "ROI_RATIO", type: "Decimal", key: "", keep: true },
+          { name: "ROTTEN_TOMATOES_* / METACRITIC_*", type: "Whole Number", key: "", keep: true },
+          { name: "IMDB_SCORE / IMDB_COUNTS", type: "Decimal / Int", key: "", keep: true },
+          { name: "CINEMA_SCORE", type: "Text", key: "", keep: true },
+          { name: "OSCAR_NOMINATIONS / OSCAR_WINS", type: "Whole Number", key: "", keep: true },
+          { name: "HAS_BUDGET_FLAG", type: "True/False", key: "NEW", keep: true }
+        ]
+      },
+      fct_academy_awards: {
+        role: "Fact Table (89 rows)",
+        badge: "Fact",
+        color: "var(--chart-3)",
+        desc: "Chi tiết 89 dòng hạng mục Oscar của 28 phim. Đã thêm cờ IS_VALID_NOMINATION để loại các hạng mục không hợp lệ.",
+        relation: "dim_films[FILM_KEY] (1) ──▶ (*) fct_academy_awards[FILM_KEY] · Single direction",
+        pqSteps: [
+          "Airflow đã xóa FILM_TITLE thừa và chuẩn hóa IS_WINNER (True/False).",
+          "Trong DAX: lọc IS_VALID_NOMINATION = TRUE() để bỏ 'Ineligible' và 'Award not yet introduced'."
+        ],
+        cols: [
+          { name: "FILM_KEY", type: "Text", key: "FK", keep: true },
+          { name: "AWARD_TYPE", type: "Text", key: "", keep: true },
+          { name: "AWARD_STATUS", type: "Text", key: "", keep: true },
+          { name: "IS_WINNER", type: "True/False", key: "", keep: true },
+          { name: "IS_VALID_NOMINATION", type: "True/False", key: "NEW", keep: true }
+        ]
+      },
+      dim_film_genres: {
+        role: "Bridge Table (204 rows)",
+        badge: "Bridge",
+        color: "var(--chart-5)",
+        desc: "Bảng nối Nhiều-Nhiều giữa Phim và Thể loại (Genre / Subgenre), đã khử trùng lặp và xóa FILM_TITLE thừa.",
+        relation: "dim_films[FILM_KEY] (1) ◀──▶ (*) dim_film_genres[FILM_KEY] · Both directions",
+        pqSteps: [
+          "Bật Cross filter direction = Both ở Relationship để Slicer thể loại lọc được doanh thu & điểm phim."
+        ],
+        cols: [
+          { name: "FILM_KEY", type: "Text", key: "FK", keep: true },
+          { name: "GENRE_CATEGORY", type: "Text (Genre/Subgenre)", key: "", keep: true },
+          { name: "GENRE_VALUE", type: "Text", key: "", keep: true }
+        ]
+      },
+      dim_film_people: {
+        role: "Bridge Table (253 rows)",
+        badge: "Bridge",
+        color: "var(--chart-6)",
+        desc: "Bảng nối Nhiều-Nhiều giữa Phim và Nhân sự, đã sửa tên cắt (Ronnie del Carmen, Mychael Danna) và khử trùng lặp.",
+        relation: "dim_films[FILM_KEY] (1) ◀──▶ (*) dim_film_people[FILM_KEY] · Both directions",
+        pqSteps: [
+          "Airflow đã khử trùng lặp (FILM_KEY, ROLE_TYPE, PERSON_NAME) cho Brave & Luca.",
+          "Bật Cross filter direction = Both để Slicer ROLE_TYPE / PERSON_NAME lọc được sang Fact."
+        ],
+        cols: [
+          { name: "FILM_KEY", type: "Text", key: "FK", keep: true },
+          { name: "ROLE_TYPE", type: "Text", key: "", keep: true },
+          { name: "PERSON_NAME", type: "Text", key: "", keep: true }
+        ]
+      }
+    };
+
+    let state = {
+      tab: "model",
+      selectedTable: "dim_films",
+      decade: "ALL",
+      rating: "ALL",
+      crewRole: "director"
+    };
+
+    const tooltip = document.getElementById("tooltip");
+    function showTip(e, html) {
+      tooltip.innerHTML = html;
+      tooltip.style.opacity = "1";
+      const x = Math.min(window.innerWidth - 260, e.clientX + 12);
+      const y = Math.min(window.innerHeight - 120, e.clientY + 12);
+      tooltip.style.left = x + "px";
+      tooltip.style.top = y + "px";
+    }
+    function hideTip() {
+      tooltip.style.opacity = "0";
+    }
+
+    function getFilteredFilms() {
+      return FILMS.filter(f => {
+        if (state.rating !== "ALL" && f.rating !== state.rating) return false;
+        if (state.decade !== "ALL") {
+          const d = Math.floor(f.year / 10) * 10 + "s";
+          if (d !== state.decade) return false;
+        }
+        return true;
+      });
+    }
+
+    function fmtMoney(m) {
+      if (m === null || m === undefined) return "N/A";
+      if (Math.abs(m) >= 1000) return "$" + (m / 1000).toFixed(2) + "B";
+      return "$" + m.toFixed(1) + "M";
+    }
+
+    function renderKPIs(films) {
+      const totalFilms = films.length;
+      const totalWW = films.reduce((s, f) => s + f.ww, 0);
+      const filmsWithBudget = films.filter(f => f.budget !== null);
+      const totalBudget = filmsWithBudget.reduce((s, f) => s + f.budget, 0);
+      const totalProfit = filmsWithBudget.reduce((s, f) => s + f.profit, 0);
+      const wwWithBudget = filmsWithBudget.reduce((s, f) => s + f.ww, 0);
+      const roi = totalBudget > 0 ? (wwWithBudget / totalBudget) : 0;
+      const oscarWins = films.reduce((s, f) => s + f.win, 0);
+      const oscarNoms = films.reduce((s, f) => s + f.nom, 0);
+
+      const cards = [
+        { label: "Total Films", val: totalFilms, sub: `${films.filter(f=>f.rating==='G').length} G · ${films.filter(f=>f.rating==='PG').length} PG` },
+        { label: "Worldwide Box Office", val: fmtMoney(totalWW), sub: `Avg ${fmtMoney(totalFilms ? totalWW / totalFilms : 0)} / film` },
+        { label: "Total Net Profit", val: fmtMoney(totalProfit), sub: `Budget: ${fmtMoney(totalBudget)}` },
+        { label: "Overall ROI Ratio", val: roi.toFixed(2) + "x", sub: "Excl. Luca (no budget)" },
+        { label: "Oscar Wins", val: oscarWins, sub: `${oscarNoms} total nominations` }
+      ];
+
+      document.getElementById("kpi-strip").innerHTML = cards.map(c => `
+        <div class="bg-[var(--card)] border border-[var(--card-border)] rounded-xl p-3.5">
+          <div class="text-xs text-[var(--muted-foreground)]">${c.label}</div>
+          <div class="text-xl sm:text-2xl font-bold mt-1 tabular-nums">${c.val}</div>
+          <div class="text-xs text-[var(--muted-foreground)] mt-1">${c.sub}</div>
+        </div>
+      `).join("");
+    }
+
+    function renderOverview(films) {
+      const top10 = [...films].sort((a, b) => b.ww - a.ww).slice(0, 10);
+      const maxWW = Math.max(...films.map(f => f.ww), 100);
+
+      // Build Timeline SVG (Box Office bars + Budget line)
+      const W = 720, H = 270, padL = 48, padR = 16, padT = 18, padB = 46;
+      const plotW = W - padL - padR, plotH = H - padT - padB;
+      const barW = Math.max(8, Math.min(20, (plotW / Math.max(films.length, 1)) - 4));
+      const stepX = plotW / Math.max(films.length, 1);
+
+      let barsSvg = "";
+      let budgetPts = [];
+      films.forEach((f, i) => {
+        const cx = padL + i * stepX + stepX / 2;
+        const barH = (f.ww / maxWW) * plotH;
+        const y = padT + plotH - barH;
+        barsSvg += `<rect x="${cx - barW/2}" y="${y}" width="${barW}" height="${barH}" rx="2" fill="var(--chart-1)" opacity="0.88"
+          class="cursor-pointer hover:opacity-100"
+          onmousemove="showTip(event, '<b>${f.title.replace(/'/g, "\\'")} (${f.year})</b><br/>Box Office: ${fmtMoney(f.ww)}<br/>Budget: ${fmtMoney(f.budget)}<br/>ROI: ${f.roi ? f.roi+'x' : 'N/A'}')"
+          onmouseleave="hideTip()" />`;
+        if (f.budget !== null) {
+          const by = padT + plotH - (f.budget / maxWW) * plotH;
+          budgetPts.push(`${cx},${by}`);
+        }
+        if (i % 2 === 0 || films.length <= 12) {
+          barsSvg += `<text x="${cx}" y="${H - 12}" text-anchor="middle" font-size="12" fill="var(--muted-foreground)">'${String(f.year).slice(2)}</text>`;
+        }
+      });
+
+      const gridLines = [0, 500, 1000, 1500].filter(v => v <= maxWW + 200).map(v => {
+        const y = padT + plotH - (v / maxWW) * plotH;
+        return `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="var(--card-border)" stroke-dasharray="3 3" />
+                <text x="${padL - 6}" y="${y + 4}" text-anchor="end" font-size="12" fill="var(--muted-foreground)">$${v >= 1000 ? (v/1000).toFixed(1)+'B' : v+'M'}</text>`;
+      }).join("");
+
+      const budgetLine = budgetPts.length > 1
+        ? `<polyline fill="none" stroke="var(--chart-3)" stroke-width="2.5" points="${budgetPts.join(" ")}" />`
+        : "";
+
+      const top10Max = Math.max(...top10.map(f => f.ww), 1);
+
+      return `
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div class="lg:col-span-7 bg-[var(--card)] border border-[var(--card-border)] rounded-xl p-4">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <h2 class="text-sm font-semibold">Box Office Revenue vs. Production Budget Over Time</h2>
+              <div class="flex items-center gap-3 text-xs text-[var(--muted-foreground)]">
+                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-[var(--chart-1)] inline-block"></span>Box Office</span>
+                <span class="flex items-center gap-1"><span class="w-3 h-0.5 bg-[var(--chart-3)] inline-block"></span>Budget</span>
+              </div>
+            </div>
+            <div class="w-full overflow-x-auto">
+              <svg viewBox="0 0 ${W} ${H}" class="w-full min-w-[520px] h-auto">
+                ${gridLines}
+                ${barsSvg}
+                ${budgetLine}
+              </svg>
+            </div>
+          </div>
+
+          <div class="lg:col-span-5 bg-[var(--card)] border border-[var(--card-border)] rounded-xl p-4">
+            <h2 class="text-sm font-semibold mb-3">Top 10 Highest-Grossing Pixar Films</h2>
+            <div class="space-y-2.5">
+              ${top10.map(f => {
+                const pct = (f.ww / top10Max) * 100;
+                return `
+                  <div class="text-xs">
+                    <div class="flex justify-between mb-1">
+                      <span class="font-medium truncate pr-2">${f.title} <span class="text-[var(--muted-foreground)]">(${f.year})</span></span>
+                      <span class="tabular-nums font-semibold">${fmtMoney(f.ww)}</span>
+                    </div>
+                    <div class="w-full h-2 rounded-full bg-[var(--background)] overflow-hidden">
+                      <div class="h-full rounded-full bg-[var(--chart-1)]" style="width:${pct}%"></div>
+                    </div>
+                  </div>
+                `;
+              }).join("")}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderCommercial(films) {
+      // Top 12 films by Worldwide for Domestic vs Intl split
+      const splitFilms = [...films].sort((a, b) => b.ww - a.ww).slice(0, 12);
+
+      // Scatter Plot: Budget vs WW Box Office
+      const valid = films.filter(f => f.budget !== null);
+      const W = 540, H = 280, padL = 50, padR = 16, padT = 18, padB = 38;
+      const plotW = W - padL - padR, plotH = H - padT - padB;
+      const maxB = 220, maxWW = 1750;
+
+      const dots = valid.map(f => {
+        const cx = padL + (f.budget / maxB) * plotW;
+        const cy = padT + plotH - (f.ww / maxWW) * plotH;
+        const col = f.rating === "G" ? "var(--chart-1)" : "var(--chart-2)";
+        return `<circle cx="${cx}" cy="${cy}" r="6" fill="${col}" opacity="0.85" stroke="var(--card)" stroke-width="1.5"
+          class="cursor-pointer"
+          onmousemove="showTip(event, '<b>${f.title.replace(/'/g, "\\'")}</b><br/>Rating: ${f.rating}<br/>Budget: ${fmtMoney(f.budget)}<br/>Box Office: ${fmtMoney(f.ww)}<br/>ROI: ${f.roi}x')"
+          onmouseleave="hideTip()" />`;
+      }).join("");
+
+      // Break-even line (WW = Budget)
+      const beX2 = padL + (200 / maxB) * plotW;
+      const beY2 = padT + plotH - (200 / maxWW) * plotH;
+      const breakEven = `<line x1="${padL}" y1="${padT + plotH}" x2="${beX2}" y2="${beY2}" stroke="var(--error)" stroke-dasharray="4 3" stroke-width="1.5" />`;
+
+      // Genre aggregation
+      const genreMap = {};
+      films.forEach(f => {
+        f.genres.forEach(g => {
+          if (!genreMap[g]) genreMap[g] = { count: 0, totalWW: 0 };
+          genreMap[g].count += 1;
+          genreMap[g].totalWW += f.ww;
+        });
+      });
+      const genreRows = Object.entries(genreMap)
+        .map(([g, v]) => ({ genre: g, count: v.count, avgWW: v.totalWW / v.count }))
+        .sort((a, b) => b.avgWW - a.avgWW);
+      const maxG = Math.max(...genreRows.map(r => r.avgWW), 1);
+
+      return `
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div class="lg:col-span-6 bg-[var(--card)] border border-[var(--card-border)] rounded-xl p-4">
+            <div class="flex items-center justify-between mb-3">
+              <h2 class="text-sm font-semibold">Budget vs. Worldwide Box Office</h2>
+              <div class="flex items-center gap-3 text-xs text-[var(--muted-foreground)]">
+                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-[var(--chart-1)] inline-block"></span>G</span>
+                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-[var(--chart-2)] inline-block"></span>PG</span>
+                <span class="flex items-center gap-1"><span class="w-3 h-0.5 bg-[var(--error)] inline-block"></span>Break-even</span>
+              </div>
+            </div>
+            <div class="w-full overflow-x-auto">
+              <svg viewBox="0 0 ${W} ${H}" class="w-full min-w-[420px] h-auto">
+                ${[0, 500, 1000, 1500].map(v => {
+                  const y = padT + plotH - (v / maxWW) * plotH;
+                  return `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="var(--card-border)" stroke-dasharray="3 3"/>
+                          <text x="${padL-6}" y="${y+4}" text-anchor="end" font-size="12" fill="var(--muted-foreground)">$${v}M</text>`;
+                }).join("")}
+                ${[50, 100, 150, 200].map(v => {
+                  const x = padL + (v / maxB) * plotW;
+                  return `<text x="${x}" y="${H-10}" text-anchor="middle" font-size="12" fill="var(--muted-foreground)">$${v}M</text>`;
+                }).join("")}
+                ${breakEven}
+                ${dots}
+              </svg>
+            </div>
+          </div>
+
+          <div class="lg:col-span-6 bg-[var(--card)] border border-[var(--card-border)] rounded-xl p-4">
+            <div class="flex items-center justify-between mb-3">
+              <h2 class="text-sm font-semibold">Domestic vs. International Revenue Share (Top 12)</h2>
+              <div class="flex items-center gap-3 text-xs text-[var(--muted-foreground)]">
+                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-[var(--chart-1)] inline-block"></span>US &amp; Canada</span>
+                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-[var(--chart-4)] inline-block"></span>International</span>
+              </div>
+            </div>
+            <div class="space-y-2">
+              ${splitFilms.map(f => {
+                const usPct = f.ww > 0 ? (f.us / f.ww) * 100 : 0;
+                const intlPct = 100 - usPct;
+                return `
+                  <div class="text-xs">
+                    <div class="flex justify-between mb-0.5">
+                      <span class="truncate pr-2">${f.title}</span>
+                      <span class="text-[var(--muted-foreground)] tabular-nums">${usPct.toFixed(0)}% / ${intlPct.toFixed(0)}%</span>
+                    </div>
+                    <div class="w-full h-2.5 rounded-full overflow-hidden flex bg-[var(--background)]">
+                      <div class="bg-[var(--chart-1)] h-full" style="width:${usPct}%"></div>
+                      <div class="bg-[var(--chart-4)] h-full" style="width:${intlPct}%"></div>
+                    </div>
+                  </div>
+                `;
+              }).join("")}
+            </div>
+          </div>
+
+          <div class="lg:col-span-12 bg-[var(--card)] border border-[var(--card-border)] rounded-xl p-4">
+            <h2 class="text-sm font-semibold mb-3">Average Worldwide Box Office &amp; Film Count by Genre</h2>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              ${genreRows.map(r => `
+                <div class="p-3 rounded-lg bg-[var(--background)] border border-[var(--card-border)] text-xs">
+                  <div class="flex justify-between font-medium">
+                    <span>${r.genre}</span>
+                    <span class="text-[var(--muted-foreground)]">${r.count} films</span>
+                  </div>
+                  <div class="text-base font-bold mt-1 tabular-nums">${fmtMoney(r.avgWW)} <span class="text-xs font-normal text-[var(--muted-foreground)]">avg</span></div>
+                  <div class="w-full h-1.5 rounded-full bg-[var(--card)] mt-2 overflow-hidden">
+                    <div class="h-full bg-[var(--chart-2)] rounded-full" style="width:${(r.avgWW/maxG)*100}%"></div>
+                  </div>
+                </div>
+              `).join("")}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderCritics(films) {
+      const W = 540, H = 280, padL = 46, padR = 16, padT = 18, padB = 38;
+      const plotW = W - padL - padR, plotH = H - padT - padB;
+      const minRT = 30, maxRT = 105, minIMDb = 5.5, maxIMDb = 9.0;
+
+      const dots = films.map(f => {
+        const cx = padL + ((f.rt - minRT) / (maxRT - minRT)) * plotW;
+        const cy = padT + plotH - ((f.imdb - minIMDb) / (maxIMDb - minIMDb)) * plotH;
+        const r = Math.max(4, Math.min(13, Math.sqrt(f.ww) / 3));
+        const col = f.win > 0 ? "var(--chart-3)" : "var(--chart-1)";
+        return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${col}" opacity="0.82" stroke="var(--card)" stroke-width="1.5"
+          class="cursor-pointer"
+          onmousemove="showTip(event, '<b>${f.title.replace(/'/g, "\\'")} (${f.year})</b><br/>Rotten Tomatoes: ${f.rt}%<br/>IMDb: ${f.imdb}<br/>Oscar Wins: ${f.win}<br/>Box Office: ${fmtMoney(f.ww)}')"
+          onmouseleave="hideTip()" />`;
+      }).join("");
+
+      const maxCat = Math.max(...OSCAR_CATEGORIES.map(c => c.won + c.nominated));
+      const winners = films.filter(f => f.win > 0).sort((a, b) => b.win - a.win || b.imdb - a.imdb);
+
+      return `
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div class="lg:col-span-6 bg-[var(--card)] border border-[var(--card-border)] rounded-xl p-4">
+            <div class="flex items-center justify-between mb-3">
+              <h2 class="text-sm font-semibold">Critics (Rotten Tomatoes) vs. Audience (IMDb)</h2>
+              <div class="flex items-center gap-3 text-xs text-[var(--muted-foreground)]">
+                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-[var(--chart-3)] inline-block"></span>Oscar Winner</span>
+                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-[var(--chart-1)] inline-block"></span>Other</span>
+              </div>
+            </div>
+            <div class="w-full overflow-x-auto">
+              <svg viewBox="0 0 ${W} ${H}" class="w-full min-w-[420px] h-auto">
+                ${[6.0, 7.0, 8.0, 8.5].map(v => {
+                  const y = padT + plotH - ((v - minIMDb) / (maxIMDb - minIMDb)) * plotH;
+                  return `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="var(--card-border)" stroke-dasharray="3 3"/>
+                          <text x="${padL-6}" y="${y+4}" text-anchor="end" font-size="12" fill="var(--muted-foreground)">${v.toFixed(1)}</text>`;
+                }).join("")}
+                ${[40, 60, 80, 100].map(v => {
+                  const x = padL + ((v - minRT) / (maxRT - minRT)) * plotW;
+                  return `<text x="${x}" y="${H-10}" text-anchor="middle" font-size="12" fill="var(--muted-foreground)">${v}%</text>`;
+                }).join("")}
+                ${dots}
+              </svg>
+            </div>
+          </div>
+
+          <div class="lg:col-span-6 bg-[var(--card)] border border-[var(--card-border)] rounded-xl p-4">
+            <div class="flex items-center justify-between mb-3">
+              <h2 class="text-sm font-semibold">Academy Awards Breakdown by Category (All-Time)</h2>
+              <div class="flex items-center gap-3 text-xs text-[var(--muted-foreground)]">
+                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-[var(--chart-3)] inline-block"></span>Won</span>
+                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-[var(--chart-1)] opacity-50 inline-block"></span>Nominated</span>
+              </div>
+            </div>
+            <div class="space-y-2.5">
+              ${OSCAR_CATEGORIES.map(c => {
+                const wonPct = (c.won / maxCat) * 100;
+                const nomPct = (c.nominated / maxCat) * 100;
+                return `
+                  <div class="text-xs">
+                    <div class="flex justify-between mb-1">
+                      <span>${c.category}</span>
+                      <span class="tabular-nums text-[var(--muted-foreground)]">${c.won} won · ${c.nominated} nom</span>
+                    </div>
+                    <div class="w-full h-2.5 rounded-full bg-[var(--background)] overflow-hidden flex">
+                      <div class="bg-[var(--chart-3)] h-full" style="width:${wonPct}%"></div>
+                      <div class="bg-[var(--chart-1)] opacity-50 h-full" style="width:${nomPct}%"></div>
+                    </div>
+                  </div>
+                `;
+              }).join("")}
+            </div>
+          </div>
+
+          <div class="lg:col-span-12 bg-[var(--card)] border border-[var(--card-border)] rounded-xl p-4">
+            <h2 class="text-sm font-semibold mb-3">Oscar-Winning Films &amp; Scores (${winners.length} films)</h2>
+            <div class="overflow-x-auto">
+              <table class="w-full text-xs text-left border-collapse">
+                <thead>
+                  <tr class="border-b border-[var(--card-border)] text-[var(--muted-foreground)]">
+                    <th class="py-2 pr-3">Film</th>
+                    <th class="py-2 px-3">Year</th>
+                    <th class="py-2 px-3">Oscar Wins</th>
+                    <th class="py-2 px-3">Rotten Tomatoes</th>
+                    <th class="py-2 px-3">Metacritic</th>
+                    <th class="py-2 px-3">IMDb</th>
+                    <th class="py-2 pl-3 text-right">Worldwide Box Office</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${winners.map(f => `
+                    <tr class="border-b border-[var(--card-border)] last:border-0 hover:bg-[var(--background)]">
+                      <td class="py-2 pr-3 font-medium">${f.title}</td>
+                      <td class="py-2 px-3 tabular-nums">${f.year}</td>
+                      <td class="py-2 px-3 tabular-nums font-semibold text-[var(--chart-3)]">${f.win} / ${f.nom}</td>
+                      <td class="py-2 px-3 tabular-nums">${f.rt}%</td>
+                      <td class="py-2 px-3 tabular-nums">${f.mc}</td>
+                      <td class="py-2 px-3 tabular-nums">${f.imdb}</td>
+                      <td class="py-2 pl-3 text-right tabular-nums">${fmtMoney(f.ww)}</td>
+                    </tr>
+                  `).join("")}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderCrew(films) {
+      const key = state.crewRole;
+      const map = {};
+      films.forEach(f => {
+        const name = f[key];
+        if (!map[name]) map[name] = { name, films: [], totalWW: 0, totalIMDb: 0, wins: 0 };
+        map[name].films.push(f.title);
+        map[name].totalWW += f.ww;
+        map[name].totalIMDb += f.imdb;
+        map[name].wins += f.win;
+      });
+      const rows = Object.values(map)
+        .map(r => ({ ...r, count: r.films.length, avgWW: r.totalWW / r.films.length, avgIMDb: r.totalIMDb / r.films.length }))
+        .sort((a, b) => b.avgWW - a.avgWW);
+
+      return `
+        <div class="bg-[var(--card)] border border-[var(--card-border)] rounded-xl p-4 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="text-sm font-semibold">Top ${key === 'director' ? 'Directors' : 'Composers'} by Avg Box Office &amp; IMDb</h2>
+            <div class="flex items-center gap-1.5 text-xs">
+              <button onclick="setCrewRole('director')" class="px-3 py-1.5 rounded-lg border ${key==='director' ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-transparent' : 'border-[var(--card-border)] text-[var(--muted-foreground)]'}">Director</button>
+              <button onclick="setCrewRole('musician')" class="px-3 py-1.5 rounded-lg border ${key==='musician' ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-transparent' : 'border-[var(--card-border)] text-[var(--muted-foreground)]'}">Musician</button>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs text-left border-collapse">
+              <thead>
+                <tr class="border-b border-[var(--card-border)] text-[var(--muted-foreground)]">
+                  <th class="py-2 pr-3">Name</th>
+                  <th class="py-2 px-3 text-center">Films</th>
+                  <th class="py-2 px-3 text-right">Avg Box Office</th>
+                  <th class="py-2 px-3 text-right">Total Box Office</th>
+                  <th class="py-2 px-3 text-center">Avg IMDb</th>
+                  <th class="py-2 px-3 text-center">Oscar Wins</th>
+                  <th class="py-2 pl-3">Filmography</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${rows.map(r => `
+                  <tr class="border-b border-[var(--card-border)] last:border-0 hover:bg-[var(--background)]">
+                    <td class="py-2.5 pr-3 font-medium whitespace-nowrap">${r.name}</td>
+                    <td class="py-2.5 px-3 text-center tabular-nums">${r.count}</td>
+                    <td class="py-2.5 px-3 text-right tabular-nums font-semibold">${fmtMoney(r.avgWW)}</td>
+                    <td class="py-2.5 px-3 text-right tabular-nums">${fmtMoney(r.totalWW)}</td>
+                    <td class="py-2.5 px-3 text-center tabular-nums">${r.avgIMDb.toFixed(1)}</td>
+                    <td class="py-2.5 px-3 text-center tabular-nums">${r.wins}</td>
+                    <td class="py-2.5 pl-3 text-[var(--muted-foreground)]">${r.films.join(", ")}</td>
+                  </tr>
+                `).join("")}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderModelView() {
+      const sel = MODEL_TABLES[state.selectedTable];
+      const box = (id, title, badge, color, colsPreview) => {
+        const active = state.selectedTable === id;
+        return `
+          <div onclick="selectModelTable('${id}')"
+            class="cursor-pointer rounded-xl border p-3 transition ${active ? 'ring-2 ring-[var(--primary)] bg-[var(--background)] border-[var(--primary)]' : 'bg-[var(--card)] border-[var(--card-border)] hover:border-[var(--primary)]'}">
+            <div class="flex items-center justify-between gap-2 mb-2">
+              <span class="font-semibold text-xs truncate">${title}</span>
+              <span class="px-1.5 py-0.5 rounded text-[11px] font-medium text-white" style="background:${color}">${badge}</span>
+            </div>
+            <div class="space-y-1 text-xs text-[var(--muted-foreground)] font-mono">
+              ${colsPreview.map(c => `<div class="truncate">${c}</div>`).join("")}
+            </div>
+          </div>
+        `;
+      };
+
+      return `
+        <!-- End-to-End Architecture Banner -->
+        <div class="bg-[var(--card)] border border-[var(--card-border)] rounded-xl p-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+            <h2 class="text-sm font-semibold">End-to-End Pipeline Architecture (Skill Demo Flow)</h2>
+            <span class="text-xs text-[var(--muted-foreground)] font-mono">GitHub: tuandnguyen99/Pixar-Project (exports/)</span>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-6 gap-2 text-xs text-center">
+            <div class="p-2 rounded-lg bg-[var(--background)] border border-[var(--card-border)] font-medium">1. SQL Server<div class="text-[11px] text-[var(--muted-foreground)] font-normal">Raw Source</div></div>
+            <div class="p-2 rounded-lg bg-[var(--background)] border border-[var(--card-border)] font-medium">2. Snowflake<div class="text-[11px] text-[var(--muted-foreground)] font-normal">Cloud DWH</div></div>
+            <div class="p-2 rounded-lg bg-[var(--background)] border border-[var(--card-border)] font-medium">3. dbt Core<div class="text-[11px] text-[var(--muted-foreground)] font-normal">ANALYTICS_MARTS</div></div>
+            <div class="p-2 rounded-lg bg-[var(--background)] border border-[var(--primary)] font-medium">4. Airflow (8080)<div class="text-[11px] text-[var(--muted-foreground)] font-normal">Clean + Excel + PBI</div></div>
+            <div class="p-2 rounded-lg bg-[var(--background)] border border-[var(--card-border)] font-medium">5. GitHub<div class="text-[11px] text-[var(--muted-foreground)] font-normal">Clean CSVs + XLSX</div></div>
+            <div class="p-2 rounded-lg bg-[var(--background)] border border-[var(--card-border)] font-medium">6. Power BI<div class="text-[11px] text-[var(--muted-foreground)] font-normal">Star Schema + DAX</div></div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <!-- Left: Interactive Star Schema Diagram -->
+          <div class="lg:col-span-7 bg-[var(--card)] border border-[var(--card-border)] rounded-xl p-4 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h2 class="text-sm font-semibold">Star Schema Diagram (Power BI Model View)</h2>
+              <span class="text-xs text-[var(--muted-foreground)]">Bấm vào từng bảng để xem chi tiết cột &amp; cách nối</span>
+            </div>
+
+            <!-- Visual Star Layout -->
+            <div class="space-y-3">
+              <!-- Top row: dim_date -->
+              <div class="flex justify-center">
+                <div class="w-full sm:w-64">
+                  ${box("dim_date", "dim_date.csv", "Dim", "var(--chart-4)", ["🔑 DATE (PK)", "DATE_KEY, YEAR, QUARTER", "MONTH_NO, MONTH_NAME"])}
+                </div>
+              </div>
+
+              <div class="flex justify-center text-xs text-[var(--muted-foreground)] font-mono">
+                1 ──▶ * (RELEASE_DATE · Single)
+              </div>
+
+              <!-- Middle row: dim_films <-> fct_film_performance -->
+              <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
+                <div class="sm:col-span-5">
+                  ${box("dim_films", "dim_films.csv", "Dim", "var(--chart-1)", ["🔑 FILM_KEY (PK)", "FILM_TITLE, RELEASE_DATE", "DECADE, RELEASE_ERA"])}
+                </div>
+                <div class="sm:col-span-2 text-center text-xs text-[var(--muted-foreground)] font-mono">
+                  1 ──▶ 1<br/><span class="text-[11px]">(Single)</span>
+                </div>
+                <div class="sm:col-span-5">
+                  ${box("fct_film_performance", "fct_film_performance.csv", "Fact", "var(--chart-2)", ["🔗 FILM_KEY (FK)", "BUDGET, BOX_OFFICE_*", "IMDB, RT, HAS_BUDGET_FLAG"])}
+                </div>
+              </div>
+
+              <div class="grid grid-cols-3 text-center text-xs text-[var(--muted-foreground)] font-mono pt-1">
+                <div>1 ──▶ * (Single)</div>
+                <div>1 ◀──▶ * (Both)</div>
+                <div>1 ◀──▶ * (Both)</div>
+              </div>
+
+              <!-- Bottom row: fct_academy_awards, dim_film_genres, dim_film_people -->
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                ${box("fct_academy_awards", "fct_academy_awards.csv", "Fact", "var(--chart-3)", ["🔗 FILM_KEY (FK)", "AWARD_TYPE, IS_WINNER", "IS_VALID_NOMINATION"])}
+                ${box("dim_film_genres", "dim_film_genres.csv", "Bridge", "var(--chart-5)", ["🔗 FILM_KEY (FK)", "GENRE_CATEGORY", "GENRE_VALUE"])}
+                ${box("dim_film_people", "dim_film_people.csv", "Bridge", "var(--chart-6)", ["🔗 FILM_KEY (FK)", "ROLE_TYPE", "PERSON_NAME"])}
+              </div>
+            </div>
+
+            <!-- Quick Import Steps -->
+            <div class="border-t border-[var(--card-border)] pt-3">
+              <h3 class="text-xs font-semibold mb-2">Hướng dẫn dựng Power BI từ bộ file sạch (4 bước):</h3>
+              <ol class="list-decimal list-inside space-y-1 text-xs text-[var(--muted-foreground)]">
+                <li><b>Get Data:</b> Import 6 file <code>.csv</code> từ <code>Desktop/Pixar</code> (hoặc file <code>Pixar_Marts_Demo.xlsx</code> / GitHub Raw URL trong <code>exports/</code>).</li>
+                <li><b>Mark as Date Table:</b> Chọn bảng <code>dim_date</code> → <i>Mark as Date Table</i> theo cột <code>DATE</code>.</li>
+                <li><b>Model View:</b> Nối qua <code>FILM_KEY</code> &amp; <code>RELEASE_DATE</code>; bật <b>Both directions</b> cho <code>dim_film_genres</code> và <code>dim_film_people</code>.</li>
+                <li><b>DAX &amp; Report:</b> Tạo các Measure tài chính/Oscar (dùng <code>HAS_BUDGET_FLAG</code> &amp; <code>IS_VALID_NOMINATION</code>) và dựng 4 trang như các tab Demo bên cạnh.</li>
+              </ol>
+            </div>
+          </div>
+
+          <!-- Right: Table Inspector -->
+          <div class="lg:col-span-5 bg-[var(--card)] border border-[var(--card-border)] rounded-xl p-4 space-y-4">
+            <div class="flex items-start justify-between gap-2 border-b border-[var(--card-border)] pb-3">
+              <div>
+                <div class="flex items-center gap-2">
+                  <h2 class="text-base font-bold">${state.selectedTable}</h2>
+                  <span class="px-2 py-0.5 rounded text-xs font-medium text-white" style="background:${sel.color}">${sel.role}</span>
+                </div>
+                <p class="text-xs text-[var(--muted-foreground)] mt-1">${sel.desc}</p>
+              </div>
+            </div>
+
+            <div class="p-2.5 rounded-lg bg-[var(--background)] border border-[var(--card-border)] text-xs font-mono">
+              <span class="text-[var(--muted-foreground)]">Relationship: </span>${sel.relation}
+            </div>
+
+            <div>
+              <h3 class="text-xs font-semibold mb-2">Cấu trúc cột &amp; Kiểu dữ liệu</h3>
+              <div class="overflow-x-auto">
+                <table class="w-full text-xs text-left border-collapse">
+                  <thead>
+                    <tr class="border-b border-[var(--card-border)] text-[var(--muted-foreground)]">
+                      <th class="py-1.5 pr-2">Column</th>
+                      <th class="py-1.5 px-2">Data Type</th>
+                      <th class="py-1.5 pl-2 text-right">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${sel.cols.map(c => `
+                      <tr class="border-b border-[var(--card-border)] last:border-0">
+                        <td class="py-1.5 pr-2 font-mono ${!c.keep ? 'line-through text-[var(--error)]' : ''}">${c.name}</td>
+                        <td class="py-1.5 px-2 text-[var(--muted-foreground)]">${c.type}</td>
+                        <td class="py-1.5 pl-2 text-right">
+                          ${c.key === 'DROP'
+                            ? '<span class="px-1.5 py-0.5 rounded bg-[var(--error)] text-white text-[11px]">Xóa</span>'
+                            : c.key
+                              ? `<span class="px-1.5 py-0.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)] text-[11px]">${c.key}</span>`
+                              : '<span class="text-[var(--success)]">Giữ</span>'}
+                        </td>
+                      </tr>
+                    `).join("")}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div>
+              <h3 class="text-xs font-semibold mb-1.5">Lưu ý Power Query / Modeling</h3>
+              <ul class="list-disc list-inside space-y-1 text-xs text-[var(--muted-foreground)]">
+                ${sel.pqSteps.map(s => `<li>${s}</li>`).join("")}
+              </ul>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    window.selectModelTable = function(id) {
+      state.selectedTable = id;
+      render();
+    };
+
+    window.setCrewRole = function(role) {
+      state.crewRole = role;
+      render();
+    };
+
+    const DAX_GROUPS = [
+      {
+        id: "financials",
+        title: "1. Nhóm Quy mô & Tài chính (Volume & Financials)",
+        formatHint: "Tiền tệ: $#,##0 · Tỷ trọng: 0.0% · ROI: 0.00\"x\"",
+        code: `Total Films = DISTINCTCOUNT(dim_films[FILM_KEY])
+
+Total Worldwide Box Office = SUM(fct_film_performance[BOX_OFFICE_WORLDWIDE])
+
+Total US & Canada Box Office = SUM(fct_film_performance[BOX_OFFICE_US_CANADA])
+
+Total International Box Office = SUM(fct_film_performance[BOX_OFFICE_OTHER])
+
+US & Canada Share % =
+DIVIDE([Total US & Canada Box Office], [Total Worldwide Box Office], 0)
+
+International Share % =
+DIVIDE([Total International Box Office], [Total Worldwide Box Office], 0)
+
+Total Budget = SUM(fct_film_performance[BUDGET])
+
+Total Profit =
+CALCULATE(
+    SUM(fct_film_performance[PROFIT_WORLDWIDE]),
+    fct_film_performance[HAS_BUDGET_FLAG] = TRUE()
+)
+
+Overall ROI Ratio =
+VAR _BoxOfficeWithBudget =
+    CALCULATE(
+        [Total Worldwide Box Office],
+        fct_film_performance[HAS_BUDGET_FLAG] = TRUE()
+    )
+RETURN DIVIDE(_BoxOfficeWithBudget, [Total Budget], 0)
+
+Avg Box Office per Film =
+DIVIDE([Total Worldwide Box Office], [Total Films], 0)`
+      },
+      {
+        id: "ratings",
+        title: "2. Nhóm Đánh giá & Thời lượng (Ratings & Runtime)",
+        formatHint: "IMDb: 0.0 · Rotten Tomatoes / Metacritic: 0.0",
+        code: `Avg IMDb Score = AVERAGE(fct_film_performance[IMDB_SCORE])
+
+Avg Rotten Tomatoes = AVERAGE(fct_film_performance[ROTTEN_TOMATOES_SCORE])
+
+Avg Metacritic Score = AVERAGE(fct_film_performance[METACRITIC_SCORE])
+
+Weighted IMDb Score =
+DIVIDE(
+    SUMX(
+        fct_film_performance,
+        fct_film_performance[IMDB_SCORE] * fct_film_performance[IMDB_COUNTS]
+    ),
+    SUM(fct_film_performance[IMDB_COUNTS]),
+    0
+)
+
+Avg Runtime (Mins) = AVERAGE(dim_films[RUN_TIME_MINUTES])`
+      },
+      {
+        id: "oscars",
+        title: "3. Nhóm Giải thưởng Oscar (Từ fct_academy_awards)",
+        formatHint: "Oscar Wins / Nominations: Whole Number · Win Rate: 0.0%",
+        code: `Oscar Wins =
+CALCULATE(
+    COUNTROWS(fct_academy_awards),
+    fct_academy_awards[IS_WINNER] = TRUE()
+)
+
+Oscar Nominations (Valid) =
+CALCULATE(
+    COUNTROWS(fct_academy_awards),
+    fct_academy_awards[IS_VALID_NOMINATION] = TRUE()
+)
+
+Oscar Win Rate % =
+DIVIDE([Oscar Wins], [Oscar Nominations (Valid)], 0)`
+      },
+      {
+        id: "ranking",
+        title: "4. Nhóm Xếp hạng, Highlight & Tiêu đề động (Ranking & Dynamic Titles)",
+        formatHint: "Dùng cho Cards, Table Matrix và Title → fx",
+        code: `Top Grossing Film =
+VAR _TopTable =
+    TOPN(1, VALUES(dim_films[FILM_TITLE]), [Total Worldwide Box Office], DESC)
+RETURN CONCATENATEX(_TopTable, dim_films[FILM_TITLE], ", ")
+
+Top ROI Film =
+VAR _ValidFilms =
+    FILTER(
+        VALUES(dim_films[FILM_TITLE]),
+        CALCULATE(MAX(fct_film_performance[HAS_BUDGET_FLAG])) = TRUE()
+    )
+VAR _TopTable =
+    TOPN(1, _ValidFilms, CALCULATE(MAX(fct_film_performance[ROI_RATIO])), DESC)
+RETURN CONCATENATEX(_TopTable, dim_films[FILM_TITLE], ", ")
+
+Rank by Box Office =
+IF(
+    ISINSCOPE(dim_films[FILM_TITLE]),
+    RANKX(ALLSELECTED(dim_films[FILM_TITLE]), [Total Worldwide Box Office], , DESC, DENSE)
+)
+
+Title_Crew =
+"Top " & SELECTEDVALUE(dim_film_people[ROLE_TYPE], "Creators") & " by Avg Box Office & IMDb"
+
+Title_Genre =
+"Box Office Performance by " & SELECTEDVALUE(dim_film_genres[GENRE_CATEGORY], "Genre / Subgenre")`
+      }
+    ];
+
+    window.copyDax = function(id, btn) {
+      const text = id === "ALL"
+        ? DAX_GROUPS.map(g => "// " + g.title + "\n" + g.code).join("\n\n")
+        : DAX_GROUPS.find(g => g.id === id).code;
+      navigator.clipboard.writeText(text).then(() => {
+        const orig = btn.textContent;
+        btn.textContent = "Đã copy!";
+        setTimeout(() => { btn.textContent = orig; }, 1500);
+      });
+    };
+
+    function renderDaxView() {
+      return `
+        <div class="bg-[var(--card)] border border-[var(--card-border)] rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
+          <div class="text-xs text-[var(--muted-foreground)]">
+            Mẹo Power BI: Tạo 1 bảng rỗng tên <code>_Measures</code> (Enter Data) rồi lưu toàn bộ công thức dưới đây vào đó cho gọn Model.
+          </div>
+          <button onclick="copyDax('ALL', this)" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium">
+            Copy toàn bộ DAX
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          ${DAX_GROUPS.map(g => `
+            <div class="bg-[var(--card)] border border-[var(--card-border)] rounded-xl p-4 flex flex-col gap-2.5">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <h2 class="text-sm font-semibold">${g.title}</h2>
+                  <p class="text-xs text-[var(--muted-foreground)]">${g.formatHint}</p>
+                </div>
+                <button onclick="copyDax('${g.id}', this)" class="px-2.5 py-1 rounded-lg border border-[var(--card-border)] text-xs hover:bg-[var(--background)] shrink-0">
+                  Copy
+                </button>
+              </div>
+              <pre class="bg-[var(--background)] border border-[var(--card-border)] rounded-lg p-3 text-xs font-mono overflow-x-auto leading-relaxed">${g.code.replace(/</g, "&lt;").replace(/>/g, "&gt;")}</pre>
+            </div>
+          `).join("")}
+        </div>
+      `;
+    }
+
+    function render() {
+      const films = getFilteredFilms();
+      document.getElementById("page-title").textContent = PAGE_META[state.tab].title;
+      document.getElementById("page-subtitle").textContent = PAGE_META[state.tab].subtitle;
+
+      document.querySelectorAll(".tab-btn").forEach(btn => {
+        const active = btn.dataset.tab === state.tab;
+        btn.className = active
+          ? "tab-btn px-3.5 py-2 rounded-lg text-xs font-medium border bg-[var(--primary)] text-[var(--primary-foreground)] border-transparent transition"
+          : "tab-btn px-3.5 py-2 rounded-lg text-xs font-medium border bg-[var(--card)] text-[var(--muted-foreground)] border-[var(--card-border)] hover:text-[var(--foreground)] transition";
+      });
+
+      const kpiStrip = document.getElementById("kpi-strip");
+      if (state.tab === "model" || state.tab === "dax") {
+        kpiStrip.classList.add("hidden");
+      } else {
+        kpiStrip.classList.remove("hidden");
+        renderKPIs(films);
+      }
+
+      const content = document.getElementById("page-content");
+      if (state.tab === "model") content.innerHTML = renderModelView();
+      else if (state.tab === "overview") content.innerHTML = renderOverview(films);
+      else if (state.tab === "commercial") content.innerHTML = renderCommercial(films);
+      else if (state.tab === "critics") content.innerHTML = renderCritics(films);
+      else if (state.tab === "crew") content.innerHTML = renderCrew(films);
+      else content.innerHTML = renderDaxView();
+    }
+
+    document.querySelectorAll(".tab-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        state.tab = btn.dataset.tab;
+        render();
+      });
+    });
+
+    document.getElementById("filter-decade").addEventListener("change", e => {
+      state.decade = e.target.value;
+      render();
+    });
+
+    document.getElementById("filter-rating").addEventListener("change", e => {
+      state.rating = e.target.value;
+      render();
+    });
+
+    document.getElementById("btn-reset").addEventListener("click", () => {
+      state.decade = "ALL";
+      state.rating = "ALL";
+      document.getElementById("filter-decade").value = "ALL";
+      document.getElementById("filter-rating").value = "ALL";
+      render();
+    });
+
+    render();
+  </script>
+</body>
+</html>
