@@ -68,7 +68,7 @@ An end-to-end **ELT Data Pipeline** demo that extracts raw tables from **Microso
 [Local Output & BI: Desktop/Pixar/ & Power BI Web]
    ├── *.csv                  (5 Marts tables exported with UTF-8 BOM)
    ├── Pixar_Marts_Demo.xlsx  (5 formatted Excel Tables ready for Power BI)
-   └── Power BI Push Dataset  (Optional automated sync via Azure AD REST API)
+   └── Pixar_Report.pbix      (.pbix file)
 ```
 
 ---
