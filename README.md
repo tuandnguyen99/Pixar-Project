@@ -12,7 +12,7 @@ An end-to-end **ELT Data Pipeline** demo that extracts raw tables from **Microso
 ### 2. BI Export & Cleaning: Snowflake Marts → Clean CSV/Excel → Power BI (`snowflake_marts_to_csv_and_pbi`)
 ![Airflow DAG Grid & Graph](assets/airflow_dag_demo.png)
 
-> Interactive HTML Dashboard & Star Schema Demo: [`demo/pixar_pbi_demo.html`](demo/pixar_pbi_demo.html) · Clean Star Schema CSVs & Excel: [`exports/`](exports/)
+> Interactive HTML Dashboard & Star Schema Demo: [`demo/pixar_pbi_demo.html`](demo/pixar_pbi_demo.html) · Power BI Report: [`powerbi/Pixar_Report.pbix`](powerbi/Pixar_Report.pbix) · Clean Star Schema CSVs & Excel: [`exports/`](exports/)
 
 ---
 
