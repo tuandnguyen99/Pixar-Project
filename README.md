@@ -6,7 +6,10 @@ An end-to-end **ELT Data Pipeline** demo that extracts raw tables from **Microso
 
 ## Demo Preview
 
-### Airflow Pipeline (`snowflake_marts_to_csv_and_pbi`)
+### 1. ELT Pipeline: SQL Server → Snowflake → dbt (`sqlserver_to_snowflake_dbt`)
+![SQL Server to Snowflake dbt DAG](assets/airflow_sqlserver_to_snowflake.png)
+
+### 2. BI Export & Cleaning: Snowflake Marts → Clean CSV/Excel → Power BI (`snowflake_marts_to_csv_and_pbi`)
 ![Airflow DAG Grid & Graph](assets/airflow_dag_demo.png)
 
 > Interactive HTML Dashboard & Star Schema Demo: [`demo/pixar_pbi_demo.html`](demo/pixar_pbi_demo.html) · Clean Star Schema CSVs & Excel: [`exports/`](exports/)
