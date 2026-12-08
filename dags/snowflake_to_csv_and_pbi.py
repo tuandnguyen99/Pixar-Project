@@ -19,6 +19,12 @@ MARTS_TABLES = [
     "DIM_FILM_GENRES",
     "DIM_FILM_PEOPLE",
 ]
+EXCEL_SHEETS = ["dim_date"] + [t.lower() for t in MARTS_TABLES]
+PERSON_NAME_FIXES = {
+    "del Carmen": "Ronnie del Carmen",
+    "Mychael": "Mychael Danna",
+}
+VALID_NOMINATION_STATUSES = {"Nominated", "Won", "Won Special Achievement"}
 
 
 def export_snowflake_marts_to_csv(**context) -> None:
@@ -49,6 +55,90 @@ def export_snowflake_marts_to_csv(**context) -> None:
         conn.close()
 
 
+def clean_exported_marts(**context) -> None:
+    """Clean & standardize exported CSVs and generate dim_date.csv before Excel/PBI."""
+    films_path = os.path.join(EXPORT_DIR, "dim_films.csv")
+    perf_path = os.path.join(EXPORT_DIR, "fct_film_performance.csv")
+    awards_path = os.path.join(EXPORT_DIR, "fct_academy_awards.csv")
+    genres_path = os.path.join(EXPORT_DIR, "dim_film_genres.csv")
+    people_path = os.path.join(EXPORT_DIR, "dim_film_people.csv")
+
+    # 1. Clean dim_films & build dim_date
+    df_films = pd.read_csv(films_path, encoding="utf-8-sig")
+    df_films.columns = [c.strip() for c in df_films.columns]
+    df_films["FILM_KEY"] = df_films["FILM_KEY"].astype(str).str.strip()
+    df_films["FILM_TITLE"] = df_films["FILM_TITLE"].astype(str).str.strip()
+    df_films["FILM_RATING"] = df_films["FILM_RATING"].astype(str).str.strip()
+    df_films["RELEASE_DATE"] = pd.to_datetime(df_films["RELEASE_DATE"]).dt.strftime("%Y-%m-%d")
+    df_films["RELEASE_YEAR"] = pd.to_numeric(df_films["RELEASE_YEAR"]).astype("Int64")
+    df_films["RUN_TIME_MINUTES"] = pd.to_numeric(df_films["RUN_TIME_MINUTES"]).astype("Int64")
+    df_films["DECADE"] = (df_films["RELEASE_YEAR"] // 10 * 10).astype(str) + "s"
+    df_films["RELEASE_ERA"] = df_films["RELEASE_YEAR"].apply(
+        lambda y: "Pre-COVID" if y < 2020 else ("COVID-Disney+" if y <= 2022 else "Post-COVID")
+    )
+    df_films = df_films.drop_duplicates(subset=["FILM_KEY"])
+    df_films.to_csv(films_path, index=False, encoding="utf-8-sig")
+
+    dates = pd.date_range(
+        start=pd.to_datetime(df_films["RELEASE_DATE"]).min(),
+        end=pd.to_datetime(df_films["RELEASE_DATE"]).max(),
+        freq="D",
+    )
+    df_date = pd.DataFrame({
+        "DATE_KEY": dates.strftime("%Y%m%d").astype(int),
+        "DATE": dates.strftime("%Y-%m-%d"),
+        "YEAR": dates.year,
+        "QUARTER": "Q" + dates.quarter.astype(str),
+        "MONTH_NO": dates.month,
+        "MONTH_NAME": dates.strftime("%b"),
+    })
+    df_date.to_csv(os.path.join(EXPORT_DIR, "dim_date.csv"), index=False, encoding="utf-8-sig")
+
+    # 2. Clean fct_film_performance
+    df_perf = pd.read_csv(perf_path, encoding="utf-8-sig")
+    df_perf.columns = [c.strip() for c in df_perf.columns]
+    df_perf = df_perf.drop(columns=[c for c in ("FILM_TITLE", "RELEASE_DATE", "RELEASE_YEAR") if c in df_perf.columns])
+    df_perf["FILM_KEY"] = df_perf["FILM_KEY"].astype(str).str.strip()
+    df_perf["HAS_BUDGET_FLAG"] = pd.to_numeric(df_perf["BUDGET"], errors="coerce").notna()
+    df_perf = df_perf.drop_duplicates(subset=["FILM_KEY"])
+    df_perf.to_csv(perf_path, index=False, encoding="utf-8-sig")
+
+    # 3. Clean fct_academy_awards
+    df_awards = pd.read_csv(awards_path, encoding="utf-8-sig")
+    df_awards.columns = [c.strip() for c in df_awards.columns]
+    df_awards = df_awards.drop(columns=[c for c in ("FILM_TITLE",) if c in df_awards.columns])
+    df_awards["FILM_KEY"] = df_awards["FILM_KEY"].astype(str).str.strip()
+    df_awards["AWARD_STATUS"] = df_awards["AWARD_STATUS"].astype(str).str.strip()
+    df_awards["IS_WINNER"] = df_awards["IS_WINNER"].astype(str).str.strip().str.lower().isin({"true", "1", "yes"})
+    df_awards["IS_VALID_NOMINATION"] = df_awards["AWARD_STATUS"].isin(VALID_NOMINATION_STATUSES)
+    df_awards.to_csv(awards_path, index=False, encoding="utf-8-sig")
+
+    # 4. Clean dim_film_genres
+    df_genres = pd.read_csv(genres_path, encoding="utf-8-sig")
+    df_genres.columns = [c.strip() for c in df_genres.columns]
+    df_genres = df_genres.drop(columns=[c for c in ("FILM_TITLE",) if c in df_genres.columns])
+    df_genres["FILM_KEY"] = df_genres["FILM_KEY"].astype(str).str.strip()
+    df_genres["GENRE_CATEGORY"] = df_genres["GENRE_CATEGORY"].astype(str).str.strip()
+    df_genres["GENRE_VALUE"] = df_genres["GENRE_VALUE"].astype(str).str.strip()
+    df_genres = df_genres.drop_duplicates(subset=["FILM_KEY", "GENRE_CATEGORY", "GENRE_VALUE"])
+    df_genres.to_csv(genres_path, index=False, encoding="utf-8-sig")
+
+    # 5. Clean dim_film_people (fix truncated names & remove Brave/Luca duplicates)
+    df_people = pd.read_csv(people_path, encoding="utf-8-sig")
+    df_people.columns = [c.strip() for c in df_people.columns]
+    df_people = df_people.drop(columns=[c for c in ("FILM_TITLE",) if c in df_people.columns])
+    df_people["FILM_KEY"] = df_people["FILM_KEY"].astype(str).str.strip()
+    df_people["ROLE_TYPE"] = df_people["ROLE_TYPE"].astype(str).str.strip()
+    df_people["PERSON_NAME"] = df_people["PERSON_NAME"].astype(str).str.strip().replace(PERSON_NAME_FIXES)
+    df_people = df_people.drop_duplicates(subset=["FILM_KEY", "ROLE_TYPE", "PERSON_NAME"])
+    df_people.to_csv(people_path, index=False, encoding="utf-8-sig")
+
+    print(
+        f"Cleaned marts: films={len(df_films)}, date={len(df_date)}, perf={len(df_perf)}, "
+        f"awards={len(df_awards)}, genres={len(df_genres)}, people={len(df_people)}"
+    )
+
+
 def _parse_cell_value(val: str):
     """Convert CSV string values into numeric/boolean types for clean Excel & Power BI import."""
     if val == "":
@@ -66,9 +156,10 @@ def build_star_schema_excel(**context) -> None:
     wb = openpyxl.Workbook()
     wb.remove(wb.active)
 
-    for table in MARTS_TABLES:
-        sheet_name = table.lower()
+    for sheet_name in EXCEL_SHEETS:
         csv_path = os.path.join(EXPORT_DIR, f"{sheet_name}.csv")
+        if not os.path.exists(csv_path):
+            continue
         ws = wb.create_sheet(title=sheet_name)
 
         with open(csv_path, encoding="utf-8-sig") as f:
@@ -180,6 +271,11 @@ with DAG(
         python_callable=export_snowflake_marts_to_csv,
     )
 
+    clean_marts = PythonOperator(
+        task_id="clean_exported_marts",
+        python_callable=clean_exported_marts,
+    )
+
     build_excel = PythonOperator(
         task_id="build_star_schema_excel",
         python_callable=build_star_schema_excel,
@@ -190,4 +286,4 @@ with DAG(
         python_callable=push_csv_to_powerbi_web,
     )
 
-    export_csv >> build_excel >> push_pbi
+    export_csv >> clean_marts >> build_excel >> push_pbi
